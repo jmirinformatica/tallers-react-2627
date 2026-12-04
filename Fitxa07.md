@@ -3,7 +3,7 @@
 > **Objectiu general:** aprendre a obtenir dades d'APIs públiques des de React. Treballaràs amb funcions asíncrones, `fetch`, estats de càrrega i error, respostes JSON amb formes diferents i cancel·lació de peticions.
 
 - **Temps estimat total:** 3 hores (2 h 5 min a classe; 15 min de lectura prèvia i 40 min de treball posterior).
-- **Requisits previs:** haver completat la [Fitxa 06](Fitxa06.md) o tenir un `hola-mon` equivalent amb React Router, `Layout`, `Outlet` i les rutes `/` i `/tasques` funcionant.
+- **Requisits previs:** haver completat la [Fitxa 06](Fitxa06.md) o tenir un `hola-mon` equivalent amb React Router, `Layout`, `Outlet`, les rutes de tasques, un únic `TasquesProvider` consumit directament amb `useContext` i el filtre local persistent a `PaginaTasques`.
 - **Projecte:** **no en crees un de nou**. Treballes dins de `hola-mon`.
 - **Abans de classe (15 min):** llegeix els apartats 1.2–1.4 sobre HTTP, `async`/`await` i `fetch`.
 - **Versions utilitzades:** React 19.3.1, Vite 8.3.4, Tailwind CSS 4.3.3 i `react-router` 8.5.0.
@@ -12,7 +12,7 @@
 
 > **APIs sense clau:** les dues APIs obligatòries i l'API opcional d'aquesta fitxa són públiques i no necessiten cap clau. Si una API no respon en un moment concret, no vol dir que el teu codi estigui malament: comprova la consola i la pestanya Network.
 
-> **Projecte acumulatiu:** la Fitxa 07 no canvia el model de dades, els providers ni `localStorage`. Afegeix una pàgina de consulta anomenada **Descobreix**. Les tasques continuaran funcionant exactament com fins ara.
+> **Projecte acumulatiu:** la Fitxa 07 no canvia el model de tasques, l'únic `TasquesProvider` ni la persistència explícita de la Fitxa 06. El filtre continua sent local de `PaginaTasques`, amb `localStorage`. No cal crear cap context de filtre ni cap hook personalitzat. Afegim una pàgina de consulta anomenada **Descobreix** amb dades remotes independents.
 
 ## Continguts
 
@@ -48,17 +48,16 @@ A la [Fitxa 06](Fitxa06.md) has convertit `hola-mon` en una aplicació amb diver
 main.jsx
 └── BrowserRouter
     └── TasquesProvider
-        └── FiltreTasquesProvider
-            └── App
-                └── Routes
-                    └── Layout
-                        ├── PaginaInici
-                        ├── PaginaTasques
-                        ├── PaginaTasca
-                        └── PaginaNoTrobada
+        └── App
+            └── Routes
+                └── Layout
+                    ├── PaginaInici
+                    ├── PaginaTasques  ← filtre local persistent
+                    ├── PaginaTasca
+                    └── PaginaNoTrobada
 ```
 
-Les tasques viuen al `TasquesProvider` i es guarden a `localStorage`. El filtre també es conserva. Aquesta part no la tocarem.
+Les tasques viuen al `TasquesProvider`, es consumeixen amb `useContext(TasquesContext)` i es guarden a `hola-mon.tasques` amb la lectura i l'efecte explícits de la Fitxa 05. El filtre viu a `PaginaTasques` i es desa a `hola-mon.filtre`: en sortir es desmunta l'estat local i en tornar es recupera el valor desat. Aquesta part no la tocarem.
 
 Ara afegirem una pàgina nova:
 
@@ -70,13 +69,15 @@ Layout
 ├── PaginaDescobreix
 │   ├── GosAleatori
 │   ├── LlistaPublicacions
-│   └── LlistaPersonatges
+│   └── LlistaPersonatges (ampliació opcional)
 └── PaginaNoTrobada
 ```
 
 La ruta serà `/descobreix` i apareixerà al menú de navegació.
 
 Cada component d'API gestionarà les seves pròpies dades, el seu estat de càrrega i els seus errors. No necessitem context per a aquestes dades: ningú més no les comparteix. Col·locar l'estat a prop del component que el necessita és una bona decisió.
+
+El projecte base tindrà dues targetes obligatòries: gos i publicacions. La tercera, Rick and Morty, és una ampliació opcional de l'Activitat 3, no un prerequisit per continuar a la Fitxa 08.
 
 ### 1.2 Què és una API i una petició HTTP
 
@@ -652,11 +653,80 @@ useEffect(() => {
 }, [recarregar])
 ```
 
+#### Què fa `return () => controlador.abort()`?
+
+Dins d'un `useEffect`, podem retornar una **funció de neteja**. React la desa i l'executa quan cal acabar o desfer la feina de l'efecte anterior.
+
+```js
+return () => controlador.abort()
+```
+
+Per entendre aquesta línia, la podem escriure així:
+
+```js
+return () => {
+  controlador.abort()
+}
+```
+
+- **`() => { ... }`** crea una funció. No executa encara el seu contingut.
+- **`return`** retorna aquesta funció a React.
+- **`controlador.abort()`** cancel·la la petició pendent que hem associat a `controlador.signal`.
+
+**Quan executa React aquesta neteja?**
+
+1. **Abans de tornar a executar l'efecte**, si ha canviat alguna dependència. En aquest exemple, quan canvia `recarregar`.
+2. **Quan el component es desmunta**, per exemple en navegar a una altra pàgina.
+
+Amb l'exemple anterior, la seqüència és:
+
+```text
+Primera execució de l'efecte
+→ Crea un controlador i inicia una petició.
+
+Canvia recarregar
+→ React executa la neteja anterior: cancel·la la petició pendent.
+→ Torna a executar l'efecte: crea un controlador i una petició nous.
+
+Sortim de la pàgina
+→ React executa la darrera neteja.
+```
+
+Cada execució de l'efecte té el seu propi controlador: **la neteja cancel·la la petició d'aquella execució**, no la nova.
+
+> **Compte:** `return controlador.abort()` no és equivalent. Executaria `abort()` immediatament i no retornaria cap funció de neteja a React.
+
+En desenvolupament, `StrictMode` també fa un cicle addicional de preparació → neteja → preparació per comprovar que l'efecte es neteja correctament.
+
 Quan una petició s'avorta, `fetch` rebutja amb un error el nom del qual és `AbortError`. No l'hem de mostrar a l'usuari: no és un error real, és una cancel·lació deliberada.
 
 ```js
 if (err.name === 'AbortError') return
 ```
+
+#### Per què comprovem `signal.aborted` al `finally`?
+
+El bloc `finally` **també s'executa quan cancel·lem la petició**, fins i tot si el `catch` ha fet `return`. Aquest `return` evita continuar el `catch`, però no se salta el `finally`.
+
+Per això, a l'exemple del punt 1.5, protegim l'actualització de l'estat de càrrega:
+
+```js
+finally {
+  if (!controlador.signal.aborted) {
+    setCarregant(false)
+  }
+}
+```
+
+`controlador.signal.aborted` val `true` si hem cridat `controlador.abort()`. El signe `!` inverteix el valor: només desactivem la càrrega si aquella petició **no s'ha cancel·lat**.
+
+Imagina que canvia `recarregar` mentre hi ha una petició pendent:
+
+1. React executa la neteja i cancel·la la petició antiga.
+2. El nou efecte inicia una altra petició i posa `carregant` a `true`.
+3. La petició antiga passa pel `catch` i pel `finally` arran de la cancel·lació.
+
+Sense la comprovació, el `finally` de la petició antiga podria posar `carregant` a `false` **mentre la nova encara està carregant**. Amb la comprovació, la petició cancel·lada no modifica aquest estat. També evitem aquesta actualització si la cancel·lació s'ha produït en sortir de la pàgina.
 
 No necessites cap mecanisme complex per veure una condició de cursa: n'hi ha prou que l'usuari recarregui diverses vegades seguides o que surti de la pàgina abans que arribi la resposta.
 
@@ -701,7 +771,7 @@ Les rutes quedaran així:
 | `/` | Inici |
 | `/tasques` | Tasques |
 | `/tasques/:id` | Detall d'una tasca |
-| `/descobreix` | Tres APIs públiques |
+| `/descobreix` | Dues APIs públiques i una tercera opcional |
 | `*` | Pàgina no trobada |
 
 Resum del que has de recordar:
@@ -724,6 +794,8 @@ Resum del que has de recordar:
 **Objectiu:** fer la primera petició `fetch`, mostrar una imatge i gestionar càrrega, error i reintent.
 
 **Temps estimat:** 40 minuts.
+
+**Punt de partida:** el teu `hola-mon` al final de la Fitxa 06. Conserva `TasquesProvider`, el consum directe amb `useContext` i el filtre local persistent de `PaginaTasques`. En aquesta activitat només afegeixes els fitxers d'API, el component del gos i la ruta nova.
 
 ### Esglaó 1 — Crear el mòdul de l'API
 
@@ -1021,6 +1093,8 @@ En acabar, la pàgina `/descobreix` ha de tenir les tres targetes independents.
 
 Afegeix un selector per filtrar els personatges per estat (`Alive`, `Dead`, `Unknown`). El filtre ha de ser local: no ha de fer cap petició nova.
 
+També pots aplicar el patró de cancel·lació a `LlistaPublicacions`. No és necessari per continuar a la Fitxa 08.
+
 ---
 
 ## 5. Criteris de comprovació
@@ -1041,6 +1115,7 @@ Marca cada criteri quan el compleixis:
 - [ ] `npm run build` funciona.
 - [ ] Les rutes `/`, `/tasques`, `/descobreix` i el 404 funcionen en preview.
 - [ ] Les tasques i el filtre continuen funcionant com abans.
+- [ ] El projecte conserva un únic `TasquesProvider`; el filtre continua local a `PaginaTasques` i els components de tasques consumeixen el context directament.
 
 **Comprovacions del treball posterior opcional:** l'API de Rick and Morty, els camps niuats i el reintent/cancel·lació de les peticions de personatges.
 
@@ -1050,7 +1125,7 @@ Guarda `hola-mon` amb la pàgina **Descobreix** i les dues targetes obligatòrie
 
 A la [Fitxa 08](Fitxa08.md) deixarem les APIs de només lectura i muntarem un **CRUD** amb `json-server`: llegirem, crearem, actualitzarem i eliminarem tasques contra una API REST local.
 
-No cal tornar a executar `npm create vite` ni canviar els providers. Les APIs són una capa nova sobre el projecte acumulatiu.
+No cal tornar a executar `npm create vite` ni canviar `TasquesProvider` o el propietari del filtre. A la Fitxa 08 les tasques passaran a l'API; en aquesta fitxa encara es desen a `localStorage`.
 
 ## 7. Recursos
 

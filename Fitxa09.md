@@ -3,7 +3,7 @@
 > **Objectiu general:** passar la gestió de les tasques de `hola-mon` a **Redux Toolkit (RTK)**, aprendre a crear un store, slices, selectors i thunks asíncrons, i mantenir el filtre a `localStorage` perquè no tot ha d'anar al store.
 
 - **Temps estimat:** 3 sessions de 60 minuts.
-- **Requisits previs:** haver completat la [Fitxa 08](Fitxa08.md) o tenir un `hola-mon` equivalent amb el CRUD de tasques contra `json-server`.
+- **Requisits previs:** haver completat la [Fitxa 08](Fitxa08.md) o tenir un `hola-mon` equivalent amb el CRUD contra `json-server`, un únic `TasquesProvider` consumit amb `useContext` i filtre local persistent a `PaginaTasques`.
 - **Projecte:** **no en crees un de nou**. Treballes dins de `hola-mon`.
 - **Versions utilitzades:** React 19.3.1, Vite 8.3.4, Tailwind CSS 4.3.3, `react-router` 8.5.0, `json-server` 1.0.0-beta.15, `@reduxjs/toolkit` 2.13.0 i `react-redux` 9.3.0.
 - **Node:** `>=22.22.0`.
@@ -14,7 +14,9 @@
 
 > **No fem Redux clàssic:** no farem servir `createStore`, `connect`, `combineReducers` manual ni `redux-thunk` per separat. Farem servir **Redux Toolkit**, que és la manera recomanada actualment.
 
-> **No tot va al store:** les tasques sí; el filtre de la interfície continua al `FiltreTasquesProvider` i a `localStorage`. Això és deliberat.
+> **No tot va al store:** les tasques sí; el filtre continua sent estat local de `PaginaTasques`, amb lectura i efecte explícits de persistència a `localStorage`. No crearem un context de filtre ni necessitem `useLocalStorage`.
+
+> **Canvi d'arquitectura:** fins ara els consumidors feien `useContext(TasquesContext)`. Aquí substituirem el context propi per Redux i introduirem un hook nou, `useTasques`, per agrupar la lectura amb selectors i les accions amb `dispatch`. Aquest hook s'aprèn i es crea en aquesta fitxa; no és cap prerequisit de les anteriors.
 
 ## Continguts
 
@@ -27,8 +29,8 @@
    - `createSlice` i Immer
    - `Provider`, `useSelector` i `useDispatch`
    - Thunks asíncrons amb `createAsyncThunk`
-   - El hook `useTasques`
-   - El filtre continua al context
+   - Un hook nou: `useTasques`
+   - El filtre continua local a la pàgina
    - Redux DevTools
    - Resum
 2. Activitat 1 — Store i càrrega de tasques
@@ -145,20 +147,19 @@ src/
 │       ├── tasquesSlice.js
 │       └── tasquesSelectors.js
 ├── hooks/
-│   ├── useLocalStorage.js
 │   └── useTasques.js
 ├── store/
 │   └── store.js
-├── context/
-│   └── FiltreTasquesProvider.jsx
+├── pages/
+│   └── PaginaTasques.jsx   ← filtre local persistent
 └── ...
 ```
 
 Canvis respecte de la Fitxa 08:
 
 - `TasquesProvider` i `TasquesContext` desapareixen.
-- `useTasques` passa a ser un hook que llegeix del store.
-- El filtre continua al context i a `localStorage`.
+- Creem `useTasques` per substituir les lectures de `useContext(TasquesContext)` als consumidors. Les dades i accions ja no provenen del provider propi, sinó del store i els thunks.
+- El filtre continua local a `PaginaTasques`, amb la seva persistència explícita a `localStorage` i les props d'un nivell cap a filtre/llista.
 - `db.json` i `npm run api` no canvien.
 
 ### 1.5 `configureStore`
@@ -245,14 +246,16 @@ A `main.jsx`, embolcalla l'aplicació amb `Provider`:
 ```jsx
 import { Provider } from 'react-redux'
 import store from './store/store.js'
+import { carregarTasques } from './features/tasques/tasquesSlice.js'
+
+// Fora del render: no cal un hook per enviar aquesta càrrega inicial.
+store.dispatch(carregarTasques())
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <Provider store={store}>
       <BrowserRouter>
-        <FiltreTasquesProvider>
-          <App />
-        </FiltreTasquesProvider>
+        <App />
       </BrowserRouter>
     </Provider>
   </StrictMode>,
@@ -350,9 +353,13 @@ try {
 
 Això ens permet mantenir el mateix comportament que a la Fitxa 08: el formulari només es buida si la creació ha funcionat.
 
-### 1.9 El hook `useTasques`
+### 1.9 Un hook nou: `useTasques`
 
-Els components no han de canviar gaire. Podem crear un hook que embolcalla Redux:
+Un **hook personalitzat** és una funció que comença per `use` i combina altres hooks. El nostre no és un component ni retorna JSX: retorna dades i funcions que un component pot utilitzar. Ha de respectar les mateixes regles dels hooks: crida'l al nivell superior, abans dels retorns condicionals, no dins d'un handler ni d'un `if`.
+
+Aquesta és la primera vegada que el projecte base exigeix crear-ne un. El hook opcional de persistència de la Fitxa 05 continua sent opcional: no el necessitem per aprendre aquest patró.
+
+`useTasques` agruparà `useSelector` i `useDispatch`. Cada consumidor llegeix el **mateix store**; no es creen còpies locals de les tasques. Aquest exemple reduït mostra només la lectura de tasques i el reintent; a les activitats hi afegiràs la resta d'estats i accions:
 
 ```js
 import { useDispatch, useSelector } from 'react-redux'
@@ -374,16 +381,28 @@ export function useTasques() {
 }
 ```
 
+El canvi en un consumidor és explícit:
+
+```jsx
+// Abans, F08: importaves useContext i TasquesContext.
+const { tasques, afegeixTasca } = useContext(TasquesContext)
+
+// Ara, F09: importes useTasques de ../hooks/useTasques.js.
+const { tasques, afegeixTasca } = useTasques()
+```
+
+Són dues versions alternatives, no dues declaracions per copiar juntes. Retira els imports antics del context. Si el component també necessita `useState` o `useEffect` per al seu estat local, conserva aquests imports.
+
 Avantatges:
 
-- els components continuen fent `useTasques()`;
-- la implementació pot canviar sense tocar tots els components;
+- els components mantenen els mateixos noms de dades i accions que llegien del context;
+- després d'aquesta migració, la implementació del hook pot canviar sense modificar-ne tots els consumidors;
 - podem amagar detalls de `dispatch`;
 - el codi de les accions queda en un sol lloc.
 
-Aquest hook és una capa fina. No és obligatori, però ajuda a fer la migració progressiva.
+Redux no obliga a crear aquest hook: podries posar `useSelector` i `useDispatch` a cada consumidor. **En el recorregut base d'aquesta fitxa sí que el crearem**, per concentrar les accions i conservar el contracte de resultat que ja utilitzen els formularis i la navegació. No és un context nou ni un substitut del `Provider` de Redux.
 
-### 1.10 El filtre continua al context
+### 1.10 El filtre continua local a la pàgina
 
 El filtre no és una dada del servidor ni una tasca. És una preferència de la interfície:
 
@@ -391,20 +410,23 @@ El filtre no és una dada del servidor ni una tasca. És una preferència de la 
 - `pendents`;
 - `fetes`.
 
-Per això continua a `FiltreTasquesProvider` i a `useLocalStorage`:
+Per això conservem el lector, l'estat i l'efecte de la Fitxa 08 a `PaginaTasques`. Només canvia la font de les tasques; el filtre no es migra:
 
 ```jsx
 const { tasques } = useTasques()
-const [filtre, setFiltre] = useLocalStorage(
-  'hola-mon.filtre',
-  'totes',
-  esFiltreValid,
-)
+const [filtre, setFiltre] = useState(llegeixFiltre)
+// Conserva l'efecte que desa filtre com a JSON a hola-mon.filtre,
+// amb dependència [filtre] i try/catch.
+
+const pendents = tasques.filter((tasca) => !tasca.feta).length
+const fetes = tasques.length - pendents
 ```
 
-Això ens permet explicar una idea important: **no cal posar tot l'estat a Redux**. Redux és per a l'estat compartit de l'aplicació; el context pot continuar sent útil per a estat local o preferències.
+Això ens permet explicar una idea important: **no cal posar tot l'estat a Redux**. La llista compartida ve del store; la preferència de filtre i el text dels formularis continuen sent locals. `FiltreTasques` rep `filtre` i `onCanviaFiltre`; `LlistaTasques` rep `filtre` i obté les tasques amb `useTasques` per calcular els elements visibles.
 
 Els comptadors i la llista filtrada continuen sent **estat derivat**. No es guarden al store ni a `localStorage`.
+
+En sortir de Tasques se'n desmunta el filtre local; en tornar es recupera de `hola-mon.filtre`, com a la Fitxa 06. No cal cap provider de filtre. El store conserva les tasques en memòria mentre naveguem, però es reconstrueix en recarregar l'aplicació i llavors les recupera de l'API.
 
 ### 1.11 Redux DevTools
 
@@ -439,7 +461,7 @@ No hi posis dades personals ni secrets: el store és visible des del navegador.
 7. `useSelector` llegeix estat; `useDispatch` envia accions.
 8. `createAsyncThunk` gestiona `pending`, `fulfilled` i `rejected`.
 9. `.unwrap()` permet saber si una acció ha funcionat.
-10. El filtre continua al context perquè no tot ha d'anar a Redux.
+10. El filtre continua local a `PaginaTasques` i persistent al navegador perquè no tot ha d'anar a Redux.
 
 ---
 
@@ -448,6 +470,8 @@ No hi posis dades personals ni secrets: el store és visible des del navegador.
 **Objectiu:** instal·lar Redux Toolkit, crear el store i el slice, i carregar les tasques amb un thunk, eliminant `TasquesProvider`.
 
 **Temps estimat:** 60 minuts.
+
+**Punt de partida:** el teu projecte després de la Fitxa 08, amb el CRUD i el filtre local funcionant. No cal haver fet ampliacions opcionals ni tenir cap hook personalitzat previ.
 
 ### Esglaó 1 — Instal·lar i crear l'estructura
 
@@ -465,7 +489,7 @@ Al slice:
 - afegeix els casos `pending`, `fulfilled` i `rejected`;
 - exporta el reducer.
 
-De moment, per no trencar l'aplicació, pots mantenir les accions de crear, eliminar i actualitzar com a **reducers locals**. A l'Activitat 2 i 3 les connectarem a l'API.
+Per esglaonar la migració, en aquesta activitat implementa les accions de crear, eliminar i actualitzar amb **reducers locals temporals** (`tascaAfegida`, `tascaEliminada` i `tascaActualitzada`). Això conserva les interaccions de la interfície, però és una regressió temporal respecte de F08: **els canvis encara no es desen a l'API** i es perden en recarregar. A2 reconnecta `POST`/`DELETE` i A3, `PATCH`. No donis per completada la migració abans d'A3.
 
 ### Esglaó 3 — Configurar el store i el Provider
 
@@ -478,7 +502,7 @@ A `main.jsx`:
 
 - importa `Provider`;
 - embolcalla l'aplicació;
-- elimina `TasquesProvider`;
+- substitueix l'únic `TasquesProvider` pel `Provider` de Redux amb `store={store}`, mantenint un sol `BrowserRouter` i sense afegir cap context de filtre;
 - envia `carregarTasques()` una vegada en arrencar.
 
 ### Esglaó 4 — Crear el hook `useTasques`
@@ -488,9 +512,12 @@ Crea `src/hooks/useTasques.js`:
 - llegeix `items`, `carregant` i `error` amb `useSelector`;
 - exposa `recarregaTasques`;
 - manté les accions temporals de crear, eliminar i actualitzar;
-- retorna la mateixa forma que abans, perquè els components no hagin de canviar.
+- retorna les mateixes propietats que llegien els consumidors del context: `tasques`, `carregant`, `error`, `recarregaTasques`, `afegeixTasca`, `eliminaTasca`, `toggleTasca` i `actualitzaText`. Les accions locals retornen un booleà; els handlers existents poden continuar fent `await` d'aquest resultat;
+- mentre encara no hi ha operacions remotes de modificació, retorna `enviant: false` i `errorAccio: null` perquè els components de F08 continuïn funcionant. A2 els connectarà a l'estat real del slice.
 
-Actualitza els imports dels components i de `FiltreTasquesProvider` perquè apuntin al hook nou.
+Adapta `PaginaTasques`, `PaginaTasca`, `FormulariTasca`, `FormulariEdicioTasca`, `Tasca` i `LlistaTasques`: substitueix el consum de `useContext(TasquesContext)` per `useTasques()` i importa el hook nou. Conserva les props `tasca` i `filtre`, l'estat local dels formularis i la persistència del filtre. No dupliquis dades del store amb `useState`.
+
+Quan ja no hi hagi imports ni usos de `TasquesContext`, retira `TasquesProvider.jsx` i `TasquesContext.js`. La carpeta `context/` ja no és necessària en el projecte base.
 
 ### Esglaó 5 — Provar
 
@@ -499,6 +526,7 @@ Actualitza els imports dels components i de `FiltreTasquesProvider` perquè apun
 3. Torna a engegar l'API i prova el reintent.
 4. Comprova que el filtre continua funcionant i que es conserva.
 5. Obre Redux DevTools i mira l'acció `tasques/carregar/fulfilled`.
+6. Modifica una tasca i recarrega: en aquesta fase temporal es recupera la versió de `db.json`, no el canvi local. El filtre sí que es conserva.
 
 ### Repte opcional
 
@@ -550,7 +578,7 @@ A `useTasques`:
 
 Els components de la Fitxa 08 ja esperen aquests valors. No els has de canviar gaire.
 
-> **Nota:** en aquesta activitat, marcar una tasca com a feta encara pot ser local. Ho connectarem a l'Activitat 3.
+> **Nota:** en aquesta activitat, marcar una tasca com a feta i editar-ne el text encara són canvis locals del store. Ho connectarem a l'Activitat 3. Crear i eliminar ja han de persistir a l'API.
 
 ### Esglaó 4 — Provar
 
@@ -623,7 +651,7 @@ Fes que `useTasques` els faci servir. Així l'estructura del store queda encapsu
 
 ### Repte opcional
 
-Afegeix un selector `selectTasquesFetes` i un altre `selectTasquesPendents` amb `createSelector`, i fes servir els comptadors de la interfície. Compara el resultat amb els comptadors actuals de `FiltreTasquesProvider`.
+Afegeix un selector `selectTasquesFetes` i un altre `selectTasquesPendents` amb `createSelector`, i fes-los servir per als comptadors de la interfície. Compara el resultat amb els càlculs actuals de `PaginaTasques`, que continuen sent estat derivat. El filtre local no ha de passar al store.
 
 ---
 
@@ -635,12 +663,12 @@ Afegeix un selector `selectTasquesFetes` i un altre `selectTasquesPendents` amb 
 - [ ] El store té un slice `tasques`.
 - [ ] `carregarTasques` és un thunk amb `pending`, `fulfilled` i `rejected`.
 - [ ] `Provider` embolcalla l'aplicació.
-- [ ] Els components llegeixen estat amb `useSelector` o amb `useTasques`.
+- [ ] Has creat el nou `useTasques` amb `useSelector`/`useDispatch` i adaptat els consumidors de l'antic context, sense duplicar l'estat compartit.
 - [ ] Les accions s'envien amb `dispatch`.
 - [ ] `creaTasca`, `eliminaTasca` i `actualitzaTasca` són thunks.
 - [ ] Els errors es gestionen amb `rejectWithValue`.
 - [ ] `enviant` i `errorAccio` funcionen a crear, eliminar i actualitzar.
-- [ ] El filtre continua a `FiltreTasquesProvider` i `localStorage`.
+- [ ] El filtre continua local a `PaginaTasques`, amb lectura inicial i efecte explícit de desament a `localStorage`; no hi ha un provider de filtre.
 - [ ] Les tasques ja no es guarden a `localStorage`.
 - [ ] `TasquesProvider` i `TasquesContext` han desaparegut.
 - [ ] Redux DevTools mostra les accions.

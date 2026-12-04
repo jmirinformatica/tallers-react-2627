@@ -3,7 +3,7 @@
 > **Objectiu general:** aprendre a escriure proves automàtiques per al projecte `hola-mon`: provar el reducer, els thunks de Redux Toolkit i la interfície amb React Testing Library, sense dependre de `json-server` durant les proves.
 
 - **Temps estimat:** 3 sessions de 60 minuts.
-- **Requisits previs:** haver completat la [Fitxa 09](Fitxa09.md) o tenir un `hola-mon` equivalent amb Redux Toolkit i el CRUD de tasques.
+- **Requisits previs:** haver completat la [Fitxa 09](Fitxa09.md) o tenir un `hola-mon` equivalent amb Redux Toolkit, el hook `useTasques` i el CRUD remot complet. El filtre ha de continuar sent estat local persistent de `PaginaTasques`, no estat Redux ni un context separat.
 - **Projecte:** **no en crees un de nou**. Treballes dins de `hola-mon`.
 - **Versions utilitzades:** React 19.3.1, Vite 8.3.4, Tailwind CSS 4.3.3, `react-router` 8.5.0, `json-server` 1.0.0-beta.15, `@reduxjs/toolkit` 2.13.0, `react-redux` 9.3.0, Vitest 5.0.5, React Testing Library 16.3.3, `@testing-library/jest-dom` 7.0.1, `@testing-library/user-event` 14.6.8, `@testing-library/dom` 10.4.2 i `jsdom` 30.1.3.
 - **Node:** `>=22.22.2`. El taller fa servir Node 22.22.3. `jsdom` 30 necessita com a mínim 22.22.2.
@@ -30,7 +30,7 @@
    - Mocks amb `vi.mock`
    - Provar reducers
    - Provar thunks
-   - Provar components amb Redux, Router i context
+   - Provar components amb Redux i Router
    - Neteja, aïllament i bones pràctiques
    - Comandes
    - Resum
@@ -437,13 +437,13 @@ const store = configureStore({
 
 `preloadedState` és especialment útil per provar components sense fer cap càrrega.
 
-### 1.14 Provar components amb Redux, Router i context
+### 1.14 Provar components amb Redux i Router
 
 `PaginaTasques` necessita:
 
 - `Provider` de Redux;
 - `MemoryRouter` perquè `Tasca` fa servir `Link`;
-- `FiltreTasquesProvider` perquè la llista fa servir el filtre.
+- cap provider de filtre: el filtre és estat local de `PaginaTasques` i es desa a `localStorage`.
 
 Podem crear una utilitat de test:
 
@@ -453,7 +453,6 @@ import { Provider } from 'react-redux'
 import { MemoryRouter } from 'react-router'
 import { configureStore } from '@reduxjs/toolkit'
 import tasquesReducer from '../features/tasques/tasquesSlice.js'
-import FiltreTasquesProvider from '../context/FiltreTasquesProvider.jsx'
 
 export function crearStoreTest({ items = [] } = {}) {
   return configureStore({
@@ -474,14 +473,14 @@ export function renderAmbProviders(ui, { store = crearStoreTest() } = {}) {
   return render(
     <Provider store={store}>
       <MemoryRouter>
-        <FiltreTasquesProvider>{ui}</FiltreTasquesProvider>
+          {ui}
       </MemoryRouter>
     </Provider>,
   )
 }
 ```
 
-Així els tests no repeteixen la configuració.
+Així els tests no repeteixen la configuració. Neteja `localStorage` entre proves com ja fa el setup: `PaginaTasques` llegeix el filtre en muntar-se i el desa amb un efecte, així que cada prova ha de començar amb un filtre conegut. El filtre no va al store ni necessita provider.
 
 `MemoryRouter` és un router de proves que no toca la URL del navegador.
 
@@ -691,9 +690,9 @@ Crea `src/test/renderAmbProviders.jsx` amb:
 - `renderAmbProviders`;
 - `Provider`;
 - `MemoryRouter`;
-- `FiltreTasquesProvider`.
+- filtre gestionat localment per `PaginaTasques` (sense provider de filtre).
 
-La funció ha de permetre passar un store amb dades inicials.
+La funció ha de permetre passar un store amb dades inicials. El `preloadedState` conté les tasques i els estats Redux, però no el filtre. El setup neteja `localStorage` abans/després de cada prova per evitar que el filtre persistent d'un test contamini el següent.
 
 ### Esglaó 2 — Provar la renderització
 
@@ -750,6 +749,7 @@ Afegeix una prova per a `PaginaTasca` amb `MemoryRouter` i una ruta `/tasques/2`
 - [ ] Existeixen proves dels thunks.
 - [ ] Existeixen proves de `PaginaTasques`.
 - [ ] Els tests no criden `json-server`.
+- [ ] El helper de render només afegeix Redux i Router; el filtre continua fora del store i sense provider.
 - [ ] Els tests es poden executar amb `npm test` sense `npm run api`.
 - [ ] Les consultes fan servir rols, etiquetes o text.
 - [ ] S’utilitza `userEvent` per a les interaccions.

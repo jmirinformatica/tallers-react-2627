@@ -3,7 +3,7 @@
 > **Objectiu general:** fer que `hola-mon` sigui més fàcil d’usar amb teclat, lectors de pantalla i mòbil, i preparar el projecte per publicar-lo en producció amb una API externa.
 
 - **Temps estimat:** 3 sessions de 60 minuts.
-- **Requisits previs:** haver completat la [Fitxa 10](Fitxa10.md) o tenir un `hola-mon` equivalent amb Redux Toolkit, proves i CRUD de tasques.
+- **Requisits previs:** haver completat la [Fitxa 10](Fitxa10.md) o tenir un `hola-mon` equivalent amb Redux Toolkit, proves i CRUD remot complet. El filtre continua sent estat local persistent de `PaginaTasques`, fora del store i sense provider separat.
 - **Projecte:** **no en crees un de nou**. Treballes dins de `hola-mon`.
 - **Versions utilitzades:** les de la Fitxa 10. **No afegeix dependències noves**.
 - **Node:** `>=22.22.2`. El taller fa servir Node 22.22.3.
@@ -310,6 +310,8 @@ A la Fitxa 10 vam aprendre Testing Library. Ara podem provar aspectes d’access
 
 Això no substitueix Lighthouse ni una prova amb lector de pantalla, però evita regressions.
 
+La base de l’aplicació és la de la Fitxa 10: `useTasques` consumeix Redux i el filtre és local a `PaginaTasques`, amb persistència a `localStorage`. Per això, l’ajuda de proves `renderAmbProviders` només afegeix `Provider` i `MemoryRouter`; no afegeix cap context de filtre. El store de proves conté tasques i estats Redux, no la preferència del filtre.
+
 ### 1.12 Desplegament: build, host estàtic i API
 
 Fins ara hem treballat amb:
@@ -580,6 +582,8 @@ Fes servir:
 - `screen`, `userEvent`, `waitFor`;
 - matchers de `jest-dom` com `toHaveFocus`, `toHaveAttribute` i `toHaveTextContent`.
 
+El helper afegeix Redux i Router, però no cap provider de filtre. El filtre segueix a `PaginaTasques` i es desa a `localStorage`.
+
 ### Esglaó 2 — Provar el skip link i el títol
 
 Prova que:
@@ -718,6 +722,7 @@ Afegeix una configuració equivalent per a Vercel amb `vercel.json` i documenta-
 - [ ] Els errors tenen `role="alert"` i la resta de missatges `role="status"`.
 - [ ] Els enllaços i botons tenen noms accessibles.
 - [ ] Els filtres tenen `aria-pressed`.
+- [ ] El filtre continua local i persistent a `PaginaTasques`, sense provider ni estat al store de proves.
 - [ ] L’enllaç actiu té `aria-current`.
 - [ ] Els comptadors tenen `aria-live`.
 - [ ] Els camps tenen etiqueta i errors associats.

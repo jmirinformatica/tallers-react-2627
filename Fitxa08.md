@@ -3,7 +3,7 @@
 > **Objectiu general:** deixar de guardar les tasques a `localStorage` i fer un **CRUD complet** contra una API REST local: llegir, crear, actualitzar i eliminar tasques amb `fetch`, `json-server` i els mètodes HTTP.
 
 - **Temps estimat:** 3 sessions de 60 minuts.
-- **Requisits previs:** haver completat la [Fitxa 07](Fitxa07.md) o tenir un `hola-mon` equivalent amb les tasques, els providers, les rutes i la pàgina `/descobreix` funcionant.
+- **Requisits previs:** haver completat la [Fitxa 07](Fitxa07.md) o tenir un `hola-mon` equivalent amb un únic `TasquesProvider`, consum directe amb `useContext`, filtre local persistent a `PaginaTasques`, les rutes i les dues targetes obligatòries de `/descobreix` funcionant.
 - **Projecte:** **no en crees un de nou**. Treballes dins de `hola-mon`.
 - **Versions utilitzades:** React 19.3.1, Vite 8.3.4, Tailwind CSS 4.3.3, `react-router` 8.5.0 i `json-server` 1.0.0-beta.15.
 - **Node:** `>=22.22.0`. Els equips del taller fan servir Node 22.22.3.
@@ -14,6 +14,8 @@
 > **Dues terminals:** l'aplicació i l'API són dos processos diferents. Hauràs de tenir `npm run dev` en una terminal i `npm run api` en una altra.
 
 > **Migració:** les tasques que tinguessis a `localStorage` no es passen automàticament a l'API. Aquesta fitxa comença amb les tasques de `db.json`. Si vols conservar les teves, copia-les manualment al fitxer.
+
+> **Arquitectura acumulativa:** conservem l'únic context de tasques i el filtre local de la Fitxa 07. Canvia la font persistent de les tasques, no la manera de consumir-les: els components continuen fent `useContext(TasquesContext)`. No cal crear un context de filtre ni cap hook personalitzat.
 
 ## Continguts
 
@@ -45,7 +47,7 @@
 
 ### 1.1 On som i què construirem
 
-A la [Fitxa 07](Fitxa07.md) has après a **llegir** dades remotes amb `fetch`. La pàgina `/descobreix` fa tres consultes a tres APIs públiques, però no modifica res al servidor.
+A la [Fitxa 07](Fitxa07.md) has après a **llegir** dades remotes amb `fetch`. La pàgina `/descobreix` consulta Dog CEO i JSONPlaceholder; Rick and Morty és una tercera consulta opcional. Cap d'aquestes consultes modifica dades al servidor, i l'ampliació opcional no és necessària per començar aquesta fitxa.
 
 Ara farem el pas següent: les tasques de `hola-mon` deixaran de viure a `localStorage` i viuran en una **API REST local**. Podrem:
 
@@ -79,7 +81,7 @@ src/api/tasques.js
 json-server  →  db.json
 ```
 
-El **filtre** no canvia: és una preferència de la interfície i continuarà guardat a `localStorage`. Les **tasques** sí que passaran a l'API.
+El **filtre** no canvia: continua sent estat local de `PaginaTasques`, amb lectura inicial i efecte explícit de desament a `hola-mon.filtre`. Les **tasques** sí que passaran a l'API; el provider en conservarà la còpia en memòria que necessita la interfície.
 
 ### 1.2 CRUD, REST i mètodes HTTP
 
@@ -280,7 +282,7 @@ export async function obteTasques(signal) {
 
   const dades = await resposta.json()
 
-  if (!Array.isArray(dades)) {
+  if (!Array.isArray(dades) || !dades.every(esTascaValida)) {
     throw new Error("La resposta de l'API no té el format esperat.")
   }
 
@@ -292,15 +294,16 @@ Punts importants:
 
 - comprovem `resposta.ok`;
 - fem `await resposta.json()`;
-- validem que la resposta sigui un array;
+- validem que la resposta sigui un array de tasques amb el validador `esTascaValida` que ja tenies a la Fitxa 05; ara el traslladem al mòdul d'API;
 - el `signal` permet cancel·lar la petició amb `AbortController`.
 
-Al `TasquesProvider`, les tasques ja no surten de `useLocalStorage`:
+Al `TasquesProvider`, substituïm `useState(llegeixTasques)` per un array inicial buit. Retirem la lectura de `hola-mon.tasques` i l'efecte que hi desava una còpia. El nou efecte obté les dades de l'API:
 
 ```jsx
 const [tasques, setTasques] = useState([])
 const [carregant, setCarregant] = useState(true)
 const [error, setError] = useState('')
+const [recarregar, setRecarregar] = useState(0)
 
 useEffect(() => {
   const controlador = new AbortController()
@@ -324,8 +327,14 @@ useEffect(() => {
   carrega()
 
   return () => controlador.abort()
-}, [])
+}, [recarregar])
+
+function recarregaTasques() {
+  setRecarregar((anterior) => anterior + 1)
+}
 ```
+
+Exposa `tasques`, `carregant`, `error` i `recarregaTasques` al `value` del context juntament amb les accions. Els consumidors els llegeixen amb `useContext(TasquesContext)` al nivell superior; no canviem a un hook nou. El filtre manté la seva inicialització i el seu efecte a `PaginaTasques`, fins i tot si la pàgina mostra càrrega o error: els hooks sempre van abans dels retorns condicionals.
 
 La pàgina `/tasques` ha de mostrar tres camins:
 
@@ -496,6 +505,8 @@ El filtre no és una tasca ni una dada del servidor. Si el guardéssim a `db.jso
 
 A més, `tasquesFiltrades`, `pendents` i `fetes` són **estat derivat**: es calculen a partir de `tasques` i `filtre`. No els hem de guardar enlloc.
 
+Mantén la distribució de la Fitxa 06: `PaginaTasques` calcula els comptadors globals a partir de les tasques del context i passa `filtre` a `LlistaTasques`, que calcula la llista visible. `FiltreTasques` rep `filtre` i `onCanviaFiltre`. En tornar a la pàgina, el filtre es recupera del navegador; no viu en un segon provider.
+
 ### 1.12 Estructura final i resum
 
 L'estructura de fitxers que tindràs en acabar:
@@ -505,7 +516,7 @@ src/
 ├── api/
 │   ├── gossos.js
 │   ├── publicacions.js
-│   ├── personatges.js
+│   ├── personatges.js       ← només si has fet l'ampliació opcional de F07
 │   └── tasques.js
 ├── components/
 │   ├── FormulariTasca.jsx
@@ -513,8 +524,8 @@ src/
 │   ├── Tasca.jsx
 │   └── ...
 ├── context/
-│   ├── TasquesProvider.jsx
-│   └── ...
+│   ├── TasquesContext.js
+│   └── TasquesProvider.jsx
 └── pages/
     ├── PaginaTasques.jsx
     ├── PaginaTasca.jsx
@@ -527,6 +538,10 @@ Fitxers nous o modificats:
 db.json
 src/api/tasques.js
 src/context/TasquesProvider.jsx
+src/pages/PaginaTasques.jsx
+src/pages/PaginaTasca.jsx
+src/components/FormulariTasca.jsx
+src/components/Tasca.jsx
 src/components/FormulariEdicioTasca.jsx
 ```
 
@@ -547,9 +562,11 @@ Resum del que has de recordar:
 
 ## 2. Activitat 1 — Llegir les tasques de l'API
 
-**Objectiu:** instal·lar `json-server`, crear `db.json` i carregar les tasques amb `GET`, sense `localStorage`.
+**Objectiu:** instal·lar `json-server`, crear `db.json` i carregar les tasques amb `GET`, retirant-ne la persistència al navegador però conservant-hi el filtre.
 
 **Temps estimat:** 45 minuts.
+
+**Punt de partida:** el teu `hola-mon` de la Fitxa 07, amb la cancel·lació del gos resolta. Les ampliacions de Rick and Morty i cancel·lació de publicacions són opcionals i no bloquegen aquesta activitat.
 
 ### Esglaó 1 — Preparar l'API
 
@@ -569,16 +586,21 @@ Crea `src/api/tasques.js` amb:
 - `await resposta.json()`;
 - validació que la resposta sigui un array de tasques.
 
+Trasllada aquí `esTascaValida` del provider de la Fitxa 05 i combina `Array.isArray` amb `every` per validar la llista retornada. El model continua sent `{ id, text, feta }`, amb id string.
+
 No facis servir `localStorage` en aquest mòdul.
 
 ### Esglaó 3 — Migrar el provider
 
 A `TasquesProvider`:
 
-- elimina `useLocalStorage` per a les tasques;
+- elimina `CLAU_TASQUES`, `llegeixTasques` i l'efecte que feia `localStorage.setItem` de les tasques; mou el validador al mòdul d'API i retira del provider els auxiliars de lectura que ja no utilitzes;
+- substitueix `useState(llegeixTasques)` per `useState([])`; no llegeixis les tasques del navegador en cap moment;
 - crea `tasques`, `carregant`, `error` i `recarregar` amb `useState`;
 - carrega les tasques amb `useEffect` i `AbortController`;
 - exposa `recarregaTasques` per tornar-ho a provar.
+
+No toquis el filtre de `PaginaTasques`, la seva clau ni el seu efecte. Si havies fet l'ampliació opcional del hook de la Fitxa 05, retira'n només l'ús per a les tasques; el projecte base no depèn d'aquest hook.
 
 Mantén les accions de crear, completar i eliminar com fins ara, però tingues clar que **encara no persisteixen**: les connectarem a les activitats següents.
 
@@ -586,11 +608,14 @@ Mantén les accions de crear, completar i eliminar com fins ara, però tingues c
 
 A `PaginaTasques`:
 
+- consumeix `tasques`, `carregant`, `error` i `recarregaTasques` amb `useContext(TasquesContext)`, mantenint el filtre local i els comptadors derivats;
 - mostra «Carregant tasques...» mentre `carregant` sigui `true`;
 - mostra l'error i un botó **Torna a provar** si la petició falla;
 - mostra el formulari, els comptadors i la llista només quan ja tens dades.
 
 Comprova que el filtre continua funcionant i que es conserva en recarregar.
+
+Mantén els hooks del filtre abans dels possibles retorns de càrrega/error i continua passant les props d'un nivell a `FiltreTasques` i `LlistaTasques`. No desis els comptadors ni la llista visible.
 
 Si entres directament a `/tasques/:id`, mostra primer la càrrega o l'error. No diguis «Tasca no trobada» mentre les tasques encara s'estan carregant.
 
@@ -642,6 +667,7 @@ A `TasquesProvider`:
 
 A `FormulariTasca`:
 
+- continua consumint `afegeixTasca` i, ara, `enviant` amb `useContext(TasquesContext)`; no afegeixis callbacks de tasques per props;
 - `envia` ha de ser `async`;
 - espera el resultat de `afegeixTasca`;
 - només buida el camp si la creació ha funcionat;
@@ -708,11 +734,14 @@ Crea `src/components/FormulariEdicioTasca.jsx`.
 
 Ha de tenir:
 
+- la prop `tasca` per identificar el recurs actual, i `actualitzaText`/`enviant` obtinguts directament amb `useContext(TasquesContext)`;
 - un `input` controlat amb el text actual;
 - validació de text buit;
 - un botó per desar;
 - estat d'enviament;
 - missatge si no s'ha canviat res.
+
+El text i la validació són locals del formulari; l'acció compartida continua al provider. En un error de desament, conserva el text escrit. `actualitzaText`, igual que les altres accions asíncrones, ha de retornar `true` o `false` després de gestionar el resultat de l'API.
 
 No facis servir `defaultValue` si després vols controlar el camp: fes servir `value` i `onChange`.
 
@@ -720,7 +749,7 @@ No facis servir `defaultValue` si després vols controlar el camp: fes servir `v
 
 A `PaginaTasca`:
 
-- mostra `FormulariEdicioTasca` amb la tasca actual;
+- mostra `FormulariEdicioTasca` amb `tasca={tasca}` i `key={tasca.id}` perquè l'estat local del formulari s'inicialitzi de nou si canvies a una altra tasca;
 - desactiva el botó de completar mentre `enviant` sigui `true`;
 - comprova que el text i l'estat es conserven en recarregar.
 
@@ -751,6 +780,8 @@ Marca cada criteri quan el compleixis:
 - [ ] Les tasques es carreguen amb `GET` des de l'API.
 - [ ] Les tasques ja no es guarden a `localStorage`.
 - [ ] El filtre continua guardat a `localStorage`.
+- [ ] Hi ha un únic `TasquesProvider`, consumit directament amb `useContext`, i el filtre continua local a `PaginaTasques`.
+- [ ] Comptadors i llista filtrada es calculen al render; no es persisteixen.
 - [ ] Es comprova `resposta.ok` a totes les peticions.
 - [ ] `POST` envia `Content-Type: application/json` i `JSON.stringify`.
 - [ ] La tasca creada s'afegeix amb l'`id` retornat pel servidor.
@@ -769,7 +800,7 @@ Marca cada criteri quan el compleixis:
 
 Guarda `hola-mon` amb el CRUD complet funcionant i `db.json` en un estat conegut.
 
-A la [Fitxa 09](Fitxa09.md) farem un pas més en l'organització del codi: **Redux Toolkit** per gestionar l'estat global de les tasques amb slices, selectors i thunks asíncrons. El filtre continuarà al context i a `localStorage`.
+A la [Fitxa 09](Fitxa09.md) farem un pas més en l'organització del codi: **Redux Toolkit** per gestionar l'estat global de les tasques amb slices, selectors i thunks asíncrons. El filtre continuarà local a `PaginaTasques` i persistent a `localStorage`, fora de l'estat global de tasques.
 
 No cal tornar a executar `npm create vite` ni canviar les rutes. L'API local és una capa nova sobre el projecte acumulatiu.
 
