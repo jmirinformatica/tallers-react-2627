@@ -295,6 +295,7 @@ Punts importants:
 - comprovem `resposta.ok`;
 - fem `await resposta.json()`;
 - validem que la resposta sigui un array de tasques amb el validador `esTascaValida` que ja tenies a la Fitxa 05; ara el traslladem al mòdul d'API;
+- dades.every ... per cada element de dades, crida esTascaValida(element) i comprova que retorni true
 - el `signal` permet cancel·lar la petició amb `AbortController`.
 
 Al `TasquesProvider`, substituïm `useState(llegeixTasques)` per un array inicial buit. Retirem la lectura de `hola-mon.tasques` i l'efecte que hi desava una còpia. El nou efecte obté les dades de l'API:
@@ -615,7 +616,7 @@ A `PaginaTasques`:
 
 Comprova que el filtre continua funcionant i que es conserva en recarregar.
 
-Mantén els hooks del filtre abans dels possibles retorns de càrrega/error i continua passant les props d'un nivell a `FiltreTasques` i `LlistaTasques`. No desis els comptadors ni la llista visible.
+Mantingues els hooks del filtre abans dels possibles retorns de càrrega/error i continua passant les props d'un nivell a `FiltreTasques` i `LlistaTasques`. No desis els comptadors ni la llista visible.
 
 Si entres directament a `/tasques/:id`, mostra primer la càrrega o l'error. No diguis «Tasca no trobada» mentre les tasques encara s'estan carregant.
 
