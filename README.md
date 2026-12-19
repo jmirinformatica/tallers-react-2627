@@ -29,6 +29,13 @@ fas servir Git: [git-scm.com](https://git-scm.com/downloads).
 10. [Fitxa 10 — Proves amb Vitest i Testing Library](Fitxa10.md)
 11. [Fitxa 11 — Accessibilitat i desplegament](Fitxa11.md)
 
+## Projecte de repàs per a l'examen
+
+[Gestor de tasques amb React i json-server — pas a pas de les fitxes 01–08](fitxes01-08_projecteintegrat.md).
+Reconstrucció des de zero fins al CRUD complet, sense teoria nova, amb referències
+als tallers i comprovacions a cada pas. Inclou rutes de detall, about i un rellotge
+amb data i hora actualitzades cada segon. No inclou continguts de les fitxes 09–11.
+
 ## Annexos i exemples
 
 Els annexos amplien conceptes concrets sense allargar les fitxes principals:
