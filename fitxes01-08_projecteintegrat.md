@@ -403,7 +403,7 @@ npm run build
 
 **Comprova:** la build acaba correctament. No lliuris `node_modules`, `dist` ni fitxers `.env`.
 
-### 12.3 Ho sé fer sense consultar la solució?
+### 12.3 Ho sé fer de manera autònoma?
 
 - [ ] Puc crear el projecte i configurar Tailwind i el router.
 - [ ] Puc separar components i decidir què arriba per props i què es consumeix amb context.
@@ -419,6 +419,6 @@ npm run build
 - [ ] Puc esperar el resultat abans de buidar un formulari, canviar les dades o navegar.
 - [ ] Puc obtenir un paràmetre de ruta, resoldre el detall i controlar la inexistència.
 
-Si una casella queda pendent, torna al pas corresponent, consulta la fitxa enllaçada i repeteix-lo sense copiar una solució completa.
+Si una casella queda pendent, torna al pas corresponent, consulta la fitxa enllaçada i repeteix-lo fins que el puguis completar de manera autònoma.
 
 [Torna a l'índex de tallers](README.md) · [Consulta la Fitxa 08](Fitxa08.md)
